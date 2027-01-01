@@ -12,6 +12,7 @@ fn main() {
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "core_version",
             "backend_status",
+            "list_accounts",
             "start_conversation",
             "send_input",
             "interrupt_conversation",

@@ -187,6 +187,53 @@ the screen is refused only inside the presenter, after the observer was told: it
 the WebView as `ApprovalRequested`, `ApprovalResolved` refused, and a diagnostic naming the
 reason.
 
+## Accounts
+
+An account is one selector the user picks from, and four separate things underneath it
+(#45). Two accounts may share any of the four, so none of them identifies the account; its
+`AccountId` does, and says nothing about any of them.
+
+- **Identity** — who authenticates.
+- **Endpoint** — where requests go.
+- **Billing** — who is billed.
+- **Credential owner** — who holds the credential and keeps it valid: the core, through a
+  credential provider (`auth.md`), or an external CLI, through its own sign-in (#41).
+
+| Account | Identity | Endpoint | Billing | Credential owner |
+|:--|:--|:--|:--|:--|
+| A Claude subscription signed in through Claude Code | whoever signed in to the CLI | the CLI's | the subscription | the Claude Code CLI |
+| A ChatGPT login owned by Codex | whoever signed in to the CLI | the CLI's | the subscription | the Codex CLI |
+| An OpenAI API key | the key's holder | the provider's API | the key's API account | the core |
+| A LiteLLM endpoint with a gateway credential | whoever the gateway authenticates | the gateway's base URL | whoever the gateway bills | the core |
+
+Which of the four the core can state depends on the last one. Where a CLI owns the
+credential, the first three are the CLI's as well: the core does not read the sign-in, so it
+reports them as the CLI's rather than guessing at them, and an account name such as
+`alice@example.com` is a label the user chose, not an identity the core checked. Where the
+core owns the credential, the account has to name the endpoint and a reference to the
+credential itself; that is a gateway profile (#6), and since it says where a credential is
+sent, writing one is a write to core-owned state (below). Billing is what the user is told
+about, never something the core works out.
+
+The credential owner follows from the backend, so it is a capability
+(`Capabilities::credential_owner`), and nothing above the backend works it out from the
+backend's name. A CLI's sign-in is not a `CredentialProvider`: `token()` has no answer for
+it, and must not be given one.
+
+**A run names its account and never assembles one.** `Start` takes an `AccountId` and no
+field for any of the four parts, and a resume takes the account from the stored `SessionId`.
+Several runs on one account at once are the normal case. The window lists every account with
+its backend, who owns its credential and how many runs are attached under it, counted by the
+core: running one task N times on one subscription is the user's to do, and the count is
+shown.
+
+On the Claude Code backend an account is a config directory under the config root, so the
+list is read from the names of the root's entries and nothing in a directory is opened.
+There is no second record of accounts to disagree with it. Starting under a new name still
+makes the directory: that creates an empty, signed-out account and neither runs a program
+the user did not already choose nor sends a credential anywhere. What separate accounts do
+not separate is what a model can read on this machine (#67).
+
 ## The agent loop
 
 One loop, parameterised by a per-model profile.
@@ -306,7 +353,7 @@ name. Short-lived tokens are held in memory only.
 
 ## What is deliberately not here
 
-- No cloud sync, no account, no telemetry back to anyone.
+- No cloud sync, no stanchion account to sign up for, no telemetry back to anyone.
 - No plugin system beyond MCP. MCP is the extension point.
 - No support for non-OpenAI-shaped APIs in the core. A gateway that speaks another dialect is
   the gateway's problem to translate, not stanchion's.

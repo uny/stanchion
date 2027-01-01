@@ -2,6 +2,14 @@
 // `src-tauri/src/events.rs`. Rendered only; nothing here is an instruction to the core,
 // and there is no message in the other direction that answers an approval.
 
+/** One row of `list_accounts` (`src-tauri/src/conversations.rs`). */
+export interface AccountRef {
+  id: string;
+  backend: string;
+  credential_owner: "core" | "cli";
+  open_runs: number;
+}
+
 export interface SessionRef {
   backend: string;
   account: string;

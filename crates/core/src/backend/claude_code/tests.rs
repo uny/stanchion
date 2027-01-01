@@ -1052,6 +1052,54 @@ fn directory_names_are_injective_and_have_no_separators() {
 }
 
 #[test]
+fn a_directory_name_reads_back_as_its_account_and_nothing_else_does() {
+    for account in [
+        "alice",
+        "Alice",
+        "alice@example.com",
+        "a b/../c",
+        "é",
+        "a%2F",
+    ] {
+        assert_eq!(account_name(&dir_name(account)).as_deref(), Some(account));
+    }
+    // Not escaped, escaped needlessly or in the wrong case, cut short, not hex, not UTF-8.
+    for dir in [
+        "", "Alice", ".tmp", "%61", "%c3%a9", "%4", "%", "%+1", "%é", "%FF",
+    ] {
+        assert_eq!(account_name(dir), None, "{dir}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_accounts_are_the_directories_a_start_made() {
+    let dirs = Dirs::new("accounts");
+    let backend = backend(&dirs);
+    assert_eq!(backend.accounts().unwrap(), []);
+
+    let events = Arc::new(Recorder::default());
+    for name in ["bob", "alice@example.com"] {
+        let session = start_as(
+            &backend,
+            &dirs,
+            &events,
+            gate(),
+            ConversationId(1),
+            AccountId(name.into()),
+        );
+        session.terminate().unwrap();
+    }
+    // What a start would refuse, or did not make, is not offered as an account.
+    std::fs::write(dirs.root.join("file"), "").unwrap();
+    std::fs::create_dir(dirs.root.join(".hidden")).unwrap();
+    std::os::unix::fs::symlink(&dirs.workspace, dirs.root.join("link")).unwrap();
+
+    let expected = ["alice@example.com", "bob"].map(|a| AccountId(a.into()));
+    assert_eq!(backend.accounts().unwrap(), expected);
+}
+
+#[test]
 fn the_user_line_is_the_shape_the_cli_reads() {
     assert_eq!(
         user_line("hi \"there\"\n", "u-1"),

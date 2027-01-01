@@ -1144,6 +1144,26 @@ gate. It does not take the shell out of approvals: it is still the presenter tha
 click, `Session::interrupt` and `terminate` still end a turn or a run, and a `Policy` still
 sees each `Request`, its run id included.
 
+**An account is four parts, and the core states only the ones it owns (#45).** Identity,
+endpoint, billing and credential owner are defined in `architecture.md`, "Accounts". The
+credential owner is a value on `Capabilities`, because it follows from the backend and every
+backend has to say it; the other three have no type yet. On a CLI account all three are the
+CLI's, and a field for them would hold a guess or nothing; the first account whose endpoint
+the core knows is a gateway profile (#6), which is where that type belongs. **Rejected:** one
+account struct with four optional strings, which would be empty for every account that exists
+today, and a `CredentialProvider` for a CLI's sign-in, which has no token to give.
+
+The account list is the config root's own entries, by name, and not a stored list: the
+directory is what makes a Claude Code account exist, and a second record could name one that
+is gone or miss one that is there. The cost is that an account exists once a run has been
+started under it and not before, and that one mistyped name stays listed until its directory
+is removed by hand; adding and removing accounts as acts of their own are not built here. A
+backend that could not be built lists nothing, since the root is the backend's. The WebView
+gains one command, `list_accounts`, which returns names it supplied itself in an earlier
+session, the backend, the credential owner and the number of attached runs; it takes no
+argument and changes nothing. The count is the core's because the WebView forgets its
+conversations on a reload while the runs under them go on.
+
 **Rules out:** any method on a backend or a session that takes an approval decision; a
 session id stored without the account and workspace it was created under, or a resume that
 names either; a
@@ -1152,4 +1172,5 @@ reported it; a cost figure shown as a subscription's bill; a helper path or MCP
 configuration read from a settings file the model can reach; a second relay for the bridge;
 a terminate that ends the CLI and leaves the command it was running; a sign-in failure
 decided from the CLI's wording; a statement that an account's config directory is private
-to that account's runs.
+to that account's runs; an identity, endpoint or bill shown for a CLI account as if the core
+had checked it; an account list that hides how many runs share one account.
