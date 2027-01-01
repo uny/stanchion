@@ -1161,7 +1161,7 @@ is removed by hand; adding and removing accounts as acts of their own are not bu
 backend that could not be built lists nothing, since the root is the backend's. The WebView
 gains one command, `list_accounts`, which returns names it supplied itself in an earlier
 session, the backend, the credential owner and the number of attached runs; it takes no
-argument and changes nothing. The count is the core's because the WebView forgets its
+argument and changes nothing. The count is the shell's, from the sessions it holds, because the WebView forgets its
 conversations on a reload while the runs under them go on.
 
 **Rules out:** any method on a backend or a session that takes an approval decision; a

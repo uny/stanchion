@@ -62,7 +62,7 @@ export function App() {
     return () => window.removeEventListener("focus", onFocus);
   }, [backendError]);
 
-  // The core's list and the core's count: this view's conversations are lost on a reload,
+  // The core's list and the shell's count: this view's conversations are lost on a reload,
   // and the runs under them are not. Only the latest answer is kept, since two may cross.
   const refreshAccounts = () => {
     const request = ++accountsRequest.current;

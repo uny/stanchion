@@ -372,5 +372,15 @@ mod tests {
             open_runs,
         };
         assert_eq!(rows, [row("alice", 0), row("bob", 2), row("carol", 1)]);
+        // The shape `AccountRef` in `src/ui/events.ts` reads.
+        assert_eq!(
+            serde_json::to_value(&rows[1]).unwrap(),
+            serde_json::json!({
+                "id": "bob",
+                "backend": "claude-code",
+                "credential_owner": "cli",
+                "open_runs": 2,
+            })
+        );
     }
 }

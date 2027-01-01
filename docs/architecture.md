@@ -225,8 +225,8 @@ it, and must not be given one.
 field for any of the four parts, and a resume takes the account from the stored `SessionId`.
 Several runs on one account at once are the normal case. The window lists every account with
 its backend, who owns its credential and how many runs are attached under it, counted by the
-core: running one task N times on one subscription is the user's to do, and the count is
-shown.
+shell from the sessions it holds: running one task N times on one subscription is the user's
+to do, and the count is shown.
 
 On the Claude Code backend an account is a config directory under the config root, so the
 list is read from the names of the root's entries and nothing in a directory is opened.
