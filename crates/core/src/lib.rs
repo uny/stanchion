@@ -206,6 +206,7 @@
 
 pub mod backend;
 pub mod consent;
+pub mod credential;
 pub mod execute;
 pub mod prompt_helper;
 
