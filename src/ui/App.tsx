@@ -53,6 +53,15 @@ export function App() {
       .catch((cause: unknown) => setError(String(cause)));
   }, []);
 
+  // A reloaded view has lost the channels that report `exited`, so the count is also read
+  // again when the user comes back to the window.
+  useEffect(() => {
+    if (backendError !== null) return;
+    const onFocus = () => refreshAccounts();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [backendError]);
+
   // The core's list and the core's count: this view's conversations are lost on a reload,
   // and the runs under them are not. Only the latest answer is kept, since two may cross.
   const refreshAccounts = () => {
@@ -61,7 +70,8 @@ export function App() {
       .then((rows) => {
         if (request === accountsRequest.current) setAccounts(rows);
       })
-      .catch((cause: unknown) => setError(String(cause)));
+      // Not over an error already shown: the one from `start` says more than this one.
+      .catch((cause: unknown) => setError((shown) => shown ?? String(cause)));
   };
 
   const update = (id: number, f: (c: Conversation) => Conversation) =>
@@ -160,33 +170,35 @@ export function App() {
 function Accounts({ accounts, onPick }: { accounts: AccountRef[]; onPick: (id: string) => void }) {
   if (accounts.length === 0) return null;
   return (
-    <table className="accounts">
-      <caption>Accounts</caption>
-      <thead>
-        <tr>
-          <th scope="col">Account</th>
-          <th scope="col">Backend</th>
-          <th scope="col">Credential owned by</th>
-          <th scope="col">Open runs</th>
-          <th scope="col" />
-        </tr>
-      </thead>
-      <tbody>
-        {accounts.map((a) => (
-          <tr key={`${a.backend}/${a.id}`}>
-            <th scope="row">{a.id}</th>
-            <td>{a.backend}</td>
-            <td>{a.credential_owner === "cli" ? `the ${a.backend} CLI, not stanchion` : "stanchion"}</td>
-            <td>{a.open_runs}</td>
-            <td>
-              <button type="button" onClick={() => onPick(a.id)} aria-label={`Use account ${a.id}`}>
-                Use
-              </button>
-            </td>
+    <div className="accounts">
+      <table>
+        <caption>Accounts</caption>
+        <thead>
+          <tr>
+            <th scope="col">Account</th>
+            <th scope="col">Backend</th>
+            <th scope="col">Credential owned by</th>
+            <th scope="col">Open runs</th>
+            <th scope="col" />
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {accounts.map((a) => (
+            <tr key={`${a.backend}/${a.id}`}>
+              <th scope="row">{a.id}</th>
+              <td>{a.backend}</td>
+              <td>{a.credential_owner === "cli" ? `the ${a.backend} CLI, not stanchion` : "stanchion"}</td>
+              <td>{a.open_runs}</td>
+              <td>
+                <button type="button" onClick={() => onPick(a.id)} aria-label={`Use account ${a.id}`}>
+                  Use
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -48,9 +48,20 @@ form input {
   min-width: 0;
 }
 
+/* Bounded: nothing removes an account, and the transcripts share the height. */
 .accounts {
-  align-self: start;
+  flex: none;
+  max-height: 25vh;
+  overflow: auto;
+}
+
+.accounts table {
   border-collapse: collapse;
+}
+
+/* Names that differ only in spaces are different accounts. */
+.accounts tbody th {
+  white-space: pre-wrap;
 }
 
 .accounts caption {

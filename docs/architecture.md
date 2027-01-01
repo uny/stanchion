@@ -58,7 +58,8 @@ function to keep that true. The traits are sealed: the backends are the ones thi
 ships, not a plugin surface. Seven items, each a type:
 
 1. **Capabilities** — `resume`, `mid_turn_input`, which approvals reach the gate (`Every`
-   on native, `Delegated` on a CLI, where "which" is #40's table), and what a resumed
+   on native, `Delegated` on a CLI, where "which" is #40's table), who owns the credential
+   of every account on it ("Accounts", below), and what a resumed
    session was *observed* to do with a cut turn, separately after `interrupt` and after a
    crash, on the backend version the capability names (#42). The code above reads
    capabilities to offer or withhold an affordance — a resume button, a mid-turn input
