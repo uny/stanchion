@@ -1,10 +1,10 @@
 //! The conversations the shell holds, and the commands the WebView drives them with.
 //!
 //! One `Arc<dyn Session>` per open conversation, under one lock, and the gate they all
-//! share. The commands are thin: each one names a conversation, hands the call to the
-//! core on a blocking thread — a spawn and a write to a process's stdin both block, and a
-//! synchronous command would block the main thread with them — and returns what the core
-//! said. Nothing here takes or relays an approval decision; the presenter is the gate's
+//! share. The commands are thin: each one that drives a conversation names it, hands the
+//! call to the core on a blocking thread — a spawn and a write to a process's stdin both
+//! block, and a synchronous command would block the main thread with them — and returns
+//! what the core said. Nothing here takes or relays an approval decision; the presenter is the gate's
 //! ([`crate::presenter::NativeAlert`]), and the WebView learns of a request and of its
 //! answer only as `ApprovalRequested` and `ApprovalResolved`. A request over the alert's
 //! byte bound is refused before anyone is told of it, and reaches the WebView as a
@@ -26,14 +26,15 @@
 //! after the application had quit. Once it has begun, a start or a resume still in
 //! flight terminates what it spawned instead of registering it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use serde::Serialize;
 use stanchion_core::backend::claude_code::ClaudeCode;
 use stanchion_core::backend::{
-    AccountId, ConversationId, Resume, RunBackend, Session, Start, UserInput,
+    AccountId, ConversationId, CredentialOwner, Resume, RunBackend, Session, Start, UserInput,
 };
 use stanchion_core::consent::Consent;
 use tauri::ipc::Channel;
@@ -54,6 +55,7 @@ pub struct Conversations {
 }
 
 struct Open {
+    account: AccountId,
     session: Arc<dyn Session>,
     /// The sink of the current attachment: it holds the session id and whether the
     /// attachment has ended.
@@ -141,6 +143,65 @@ pub fn backend_status(state: tauri::State<'_, Arc<Conversations>>) -> Option<Str
     state.backend.as_ref().err().cloned()
 }
 
+/// One account as the WebView shows it.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct AccountRef {
+    pub id: String,
+    pub backend: &'static str,
+    pub credential_owner: &'static str,
+    /// Conversations attached under it now, all of them: one subscription carrying several
+    /// is something the user is shown, not something hidden (#45).
+    pub open_runs: usize,
+}
+
+/// Every account the backend has, with who owns its credential. `running` is the account
+/// of each attached conversation.
+fn account_rows(
+    backend: &dyn RunBackend,
+    accounts: Vec<AccountId>,
+    running: impl IntoIterator<Item = AccountId>,
+) -> Vec<AccountRef> {
+    let mut runs: BTreeMap<String, usize> = accounts.into_iter().map(|a| (a.0, 0)).collect();
+    // An account that is running is shown even if its directory has gone from under it.
+    for account in running {
+        *runs.entry(account.0).or_default() += 1;
+    }
+    let credential_owner = match backend.capabilities().credential_owner {
+        CredentialOwner::Core => "core",
+        CredentialOwner::Cli => "cli",
+    };
+    runs.into_iter()
+        .map(|(id, open_runs)| AccountRef {
+            id,
+            backend: backend.kind().label(),
+            credential_owner,
+            open_runs,
+        })
+        .collect()
+}
+
+/// The accounts, for the user to see and pick from. Read-only, and names only: nothing
+/// about an account's sign-in is known here or reported.
+#[tauri::command]
+pub async fn list_accounts(
+    state: tauri::State<'_, Arc<Conversations>>,
+) -> Result<Vec<AccountRef>, CommandError> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let backend = state.backend()?;
+        let accounts = backend.accounts().map_err(|e| e.to_string())?;
+        let running: Vec<AccountId> = state
+            .open()
+            .values()
+            .filter(|o| !o.sink.exited())
+            .map(|o| o.account.clone())
+            .collect();
+        Ok(account_rows(backend, accounts, running))
+    })
+    .await
+    .map_err(|e| format!("command thread: {e}"))?
+}
+
 /// Opens a conversation under `account` in `workspace_root`. Returns its id once the
 /// process is up; the session id follows on the channel.
 #[tauri::command]
@@ -154,6 +215,7 @@ pub async fn start_conversation(
         return Err("an account name is required".into());
     }
     let state = Arc::clone(&state);
+    let account = AccountId(account);
     tauri::async_runtime::spawn_blocking(move || {
         let backend = state.backend()?;
         let conversation = state.next.fetch_add(1, Ordering::SeqCst);
@@ -161,7 +223,7 @@ pub async fn start_conversation(
         let session = backend
             .start(Start {
                 conversation: ConversationId(conversation),
-                account: AccountId(account),
+                account: account.clone(),
                 workspace_root: PathBuf::from(workspace_root),
                 gate: state.gate.clone(),
                 events: sink.clone(),
@@ -172,6 +234,7 @@ pub async fn start_conversation(
         open.insert(
             conversation,
             Open {
+                account,
                 session: Arc::from(session),
                 sink,
                 resuming: Arc::new(Mutex::new(())),
@@ -278,4 +341,46 @@ pub async fn resume_conversation(
     })
     .await
     .map_err(|e| format!("command thread: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stanchion_core::backend::claude_code::{ConfigRoot, SocketDir};
+
+    #[test]
+    fn an_account_shows_its_credential_owner_and_every_open_run() {
+        let base = std::env::temp_dir().join(format!("stanchion-accounts-{}", std::process::id()));
+        let backend = ClaudeCode::new(
+            "/nonexistent/claude",
+            ConfigRoot::new(base.join("cfg")).unwrap(),
+            "/nonexistent/helper",
+            SocketDir::new(base.join("s")).unwrap(),
+        );
+        let account = |name: &str| AccountId(name.into());
+        let rows = account_rows(
+            &backend,
+            vec![account("alice"), account("bob")],
+            [account("bob"), account("carol"), account("bob")],
+        );
+        let _ = std::fs::remove_dir_all(&base);
+
+        let row = |id: &str, open_runs| AccountRef {
+            id: id.into(),
+            backend: "claude-code",
+            credential_owner: "cli",
+            open_runs,
+        };
+        assert_eq!(rows, [row("alice", 0), row("bob", 2), row("carol", 1)]);
+        // The shape `AccountRef` in `src/ui/events.ts` reads.
+        assert_eq!(
+            serde_json::to_value(&rows[1]).unwrap(),
+            serde_json::json!({
+                "id": "bob",
+                "backend": "claude-code",
+                "credential_owner": "cli",
+                "open_runs": 2,
+            })
+        );
+    }
 }

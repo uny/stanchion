@@ -117,9 +117,10 @@ use std::time::Duration;
 
 use super::sealed::Sealed;
 use super::{
-    AccountId, ApprovalReach, Attachment, Backend, BackendError, Capabilities, CutTurn, Delivery,
-    EstimatedUsd, Event, EventSink, Exit, InboxMessage, Message, Resume, Role, RunBackend, Session,
-    SessionId, Start, ToolCallId, TurnEnd, TurnId, TurnOrigin, Usage, UserInput,
+    AccountId, ApprovalReach, Attachment, Backend, BackendError, Capabilities, CredentialOwner,
+    CutTurn, Delivery, EstimatedUsd, Event, EventSink, Exit, InboxMessage, Message, Resume, Role,
+    RunBackend, Session, SessionId, Start, ToolCallId, TurnEnd, TurnId, TurnOrigin, Usage,
+    UserInput,
 };
 use crate::consent::render::{escape, escape_inline};
 use crate::consent::request::InvocationId;
@@ -230,6 +231,26 @@ impl ConfigRoot {
             .map_err(|e| BackendError::CannotStart(format!("config directory: {e}")))?;
         Ok((dir, workspace))
     }
+
+    /// The accounts that have a directory here, sorted by id. Read from the names of the
+    /// root's entries alone; no account's directory is opened (#41). An entry `account_dir`
+    /// would not have made or would refuse — a file, a symlink, a name `dir_name` does not
+    /// produce — is not an account.
+    fn accounts(&self) -> io::Result<Vec<AccountId>> {
+        let mut accounts = Vec::new();
+        for entry in std::fs::read_dir(&self.0)? {
+            let entry = entry?;
+            // Of the entry itself: a symlink to a directory is not one.
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            if let Some(account) = entry.file_name().to_str().and_then(account_name) {
+                accounts.push(AccountId(account));
+            }
+        }
+        accounts.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(accounts)
+    }
 }
 
 /// An account id as a directory name: ASCII lowercase letters, digits, `-` and `_` as
@@ -246,6 +267,24 @@ fn dir_name(account: &str) -> String {
         }
     }
     out
+}
+
+/// The account id `dir_name` made `dir` from, or `None` when it made it from none.
+fn account_name(dir: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(dir.len());
+    let mut rest = dir.bytes();
+    while let Some(b) = rest.next() {
+        if b == b'%' {
+            let hex = [rest.next()?, rest.next()?];
+            bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            bytes.push(b);
+        }
+    }
+    // Encoding it again is the check that every byte was escaped as `dir_name` does it.
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|account| !account.is_empty() && dir_name(account) == dir)
 }
 
 /// Where an account signs in: the unmodified CLI, run against its own config directory
@@ -360,6 +399,14 @@ impl ClaudeCode {
             sockets,
             env: Vec::new(),
         }
+    }
+
+    /// The accounts this backend has been started under, sorted by id: the ones with a
+    /// config directory. Whether one is signed in is the CLI's to know (#41).
+    pub fn accounts(&self) -> Result<Vec<AccountId>, BackendError> {
+        self.root
+            .accounts()
+            .map_err(|e| BackendError::Transport(format!("config root: {e}")))
     }
 
     #[cfg(test)]
@@ -513,6 +560,7 @@ impl RunBackend for ClaudeCode {
             // user's own input, the inbox queue for a delivery) until the turn ends.
             mid_turn_input: false,
             approvals: ApprovalReach::Delegated,
+            credential_owner: CredentialOwner::Cli,
             // #42 measured SIGINT, which ends the process; `interrupt` here sends the
             // stream-json control request and keeps it. Measured in the application on
             // 2.1.280: the CLI ends the running tool, reports the call rejected, and

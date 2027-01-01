@@ -79,6 +79,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             core_version,
             conversations::backend_status,
+            conversations::list_accounts,
             conversations::start_conversation,
             conversations::send_input,
             conversations::interrupt_conversation,

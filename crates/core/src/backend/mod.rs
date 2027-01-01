@@ -60,9 +60,9 @@ mod sealed {
 pub struct ConversationId(pub u64);
 
 /// The account a session was created under (#45). Opaque here: what it authenticates as,
-/// where requests go and who owns the credential are the account model's, not the
-/// backend's. On a CLI backend it names a per-account config directory the core created
-/// and never reads (#41).
+/// where requests go, who is billed and who owns the credential are the account's four
+/// parts (`docs/architecture.md`, "Accounts"), and none is spelled in the id. On a CLI
+/// backend it names a per-account config directory the core created and never reads (#41).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AccountId(pub String);
 
@@ -299,6 +299,18 @@ pub enum CutTurn {
     Unmeasured,
 }
 
+/// Who owns the credential of an account on a backend: one of the four parts of an account
+/// (#45), and the one the backend alone decides. Shown per account, and never read to choose
+/// how a credential is obtained: a CLI's sign-in has no way through the core to be obtained by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialOwner {
+    /// The core: a credential provider supplies it, under the rules in `docs/auth.md`.
+    Core,
+    /// The vendor's CLI: it signs in through its own flow and stores what it stores. The
+    /// core does not read, copy or move it, and promises nothing about it (#41).
+    Cli,
+}
+
 /// What a backend can promise. The code above may read this to enable or disable an
 /// affordance — a resume button, a mid-turn input box, a "delegated" badge — and may not
 /// read it to alter the approval path, which is the same for every backend.
@@ -309,6 +321,8 @@ pub struct Capabilities {
     /// [`Session::send`] is accepted while a turn is in progress.
     pub mid_turn_input: bool,
     pub approvals: ApprovalReach,
+    /// Who owns the credential of every account on this backend.
+    pub credential_owner: CredentialOwner,
     /// After [`Session::interrupt`].
     pub after_interrupt: CutTurn,
     /// After the attachment ended without being asked to.
