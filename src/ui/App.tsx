@@ -39,6 +39,8 @@ export function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [starting, setStarting] = useState(false);
   const [accounts, setAccounts] = useState<AccountRef[]>([]);
+  // Apart from `error`, which is a command's: a list that reads again clears only its own.
+  const [accountsError, setAccountsError] = useState<string | null>(null);
   const accountsRequest = useRef(0);
 
   useEffect(() => {
@@ -68,10 +70,13 @@ export function App() {
     const request = ++accountsRequest.current;
     invoke<AccountRef[]>("list_accounts")
       .then((rows) => {
-        if (request === accountsRequest.current) setAccounts(rows);
+        if (request !== accountsRequest.current) return;
+        setAccounts(rows);
+        setAccountsError(null);
       })
-      // Not over an error already shown: the one from `start` says more than this one.
-      .catch((cause: unknown) => setError((shown) => shown ?? String(cause)));
+      .catch((cause: unknown) => {
+        if (request === accountsRequest.current) setAccountsError(String(cause));
+      });
   };
 
   const update = (id: number, f: (c: Conversation) => Conversation) =>
@@ -135,6 +140,7 @@ export function App() {
         <p>core {version ?? "…"}</p>
         {backendError !== null && <p role="alert">Claude Code backend unavailable: {backendError}</p>}
         {error !== null && <p role="alert">{error}</p>}
+        {accountsError !== null && <p role="alert">Accounts could not be listed: {accountsError}</p>}
       </header>
       <Accounts accounts={accounts} onPick={setAccount} />
       <form
