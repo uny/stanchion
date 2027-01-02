@@ -35,6 +35,14 @@ futures-channel = "0.3"
 secrecy = "0.10"
 security-framework = "3"
 zeroize = "1"
+# The gateway client (`transport`). Nothing else in the macOS build links it, so this line
+# brings `hyper` and `rustls` into the application. `default-features` is off for the `serde`
+# rule in `lib.rs`: `json` and `form` would bring it in. `rustls` verifies certificates with
+# the operating system's trust store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# Only the timer, for the one wait in `transport` that `reqwest` cannot bound. It runs on the
+# caller's runtime, as `reqwest` does.
+tokio = { version = "1", default-features = false, features = ["time"] }
 
 [dev-dependencies]
 # Runs the async tests. The core itself starts no executor.
