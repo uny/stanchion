@@ -24,3 +24,18 @@ sha2 = "0.10"
 # Stopping and killing the process tree under a supervised CLI (`backend::claude_code::tree`):
 # `proc_listallpids`, `proc_pidinfo` and `killpg`, which `std` does not expose.
 libc = "0.2"
+# The `static` credential provider (`credential`). `security-framework` is the keychain;
+# `secrecy` is the string that prints as `[REDACTED]` and is wiped on drop, taken without its
+# `serde` feature; `zeroize` wipes our copy of stored bytes that turn out not to be text.
+# Neither reaches the buffer `security-framework` copies from, which is freed unwiped.
+# `async-trait` keeps `CredentialProvider` usable as a trait object, and `futures-channel`
+# hands a keychain read back from its own thread without tying the core to an executor.
+async-trait = "0.1"
+futures-channel = "0.3"
+secrecy = "0.10"
+security-framework = "3"
+zeroize = "1"
+
+[dev-dependencies]
+# Runs the async tests. The core itself starts no executor.
+tokio = { version = "1", features = ["macros", "rt", "time"] }

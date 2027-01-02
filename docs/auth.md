@@ -39,6 +39,12 @@ keychain, a subprocess, or a browser round-trip is not the caller's business.
 A long-lived key. Stored in the OS keychain, never in a config file. Present because it is
 still the common case and must not be made awkward by the existence of the others.
 
+The provider keeps no copy of the key: each `token()` reads the keychain, so a replaced or
+deleted key takes effect on the next request and `invalidate()` has nothing to drop. Storing
+and deleting a key are methods of this provider and not of the interface, since no other
+provider is handed its credential by the user. A key that could not follow `Bearer ` in a
+header — empty, or holding whitespace or non-ASCII — is refused when it is stored.
+
 ### `command`
 
 Runs a shell command and reads the credential from stdout. This covers every credential
