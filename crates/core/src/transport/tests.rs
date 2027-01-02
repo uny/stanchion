@@ -375,6 +375,25 @@ async fn a_connection_that_breaks_is_a_network_error() {
 }
 
 #[tokio::test]
+async fn a_finished_reply_does_not_wait_for_the_gateway_to_hang_up() {
+    let (done, wait) = mpsc::channel::<()>();
+    let (base, server) = gateway(move |listener| {
+        let mut call = Call::accept(&listener);
+        call.write(STREAM_HEAD);
+        // No `[DONE]`, and what follows the stop reason cannot undo the reply.
+        call.write(&(delta("hi") + STOP + "data: {nope\n\n"));
+        let _ = wait.recv_timeout(PATIENCE * 2);
+    });
+    let whole = tokio::time::timeout(PATIENCE, collect(&base))
+        .await
+        .expect("waited for the gateway");
+    let finished = ChatEvent::Finished("stop".into());
+    assert_eq!(whole, (vec![ChatEvent::Text("hi".into()), finished], None));
+    done.send(()).unwrap();
+    server.join().unwrap();
+}
+
+#[tokio::test]
 async fn an_error_body_that_does_not_end_does_not_hold_back_the_status() {
     let (done, wait) = mpsc::channel::<()>();
     let (base, server) = gateway(move |listener| {

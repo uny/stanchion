@@ -327,6 +327,12 @@ impl ChatStream {
             if let Some(event) = self.ready.pop_front() {
                 return Ok(Some(event));
             }
+            // The reply is whole once the model has said why it stopped. A gateway may leave
+            // out the marker and keep the connection open, so nothing more is waited for. What
+            // may still come, such as token counts, is not read today.
+            if self.finished {
+                return Ok(None);
+            }
             if let Some(data) = self.events.pop_front() {
                 if data == b"[DONE]" {
                     return Ok(None);
@@ -346,17 +352,14 @@ impl ChatStream {
                     .push(&bytes, &mut self.events)
                     .map_err(|sse::TooLong| TransportError::Malformed("is too long"))?,
                 Ok(None) => {
-                    // A gateway may leave out the marker, or the blank line after it. A reply
-                    // whose model said why it stopped is whole either way.
+                    // A gateway may leave out the blank line after the marker.
                     let last = std::mem::take(&mut self.decoder).finish();
-                    return if self.finished || last.as_deref() == Some(b"[DONE]") {
+                    return if last.as_deref() == Some(b"[DONE]") {
                         Ok(None)
                     } else {
                         Err(TransportError::Truncated)
                     };
                 }
-                // The same holds for a connection that breaks once the model is done.
-                Err(_) if self.finished => return Ok(None),
                 Err(e) => return Err(TransportError::Network(redact(describe(e), &self.token))),
             }
         }
