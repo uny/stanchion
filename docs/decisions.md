@@ -1174,3 +1174,40 @@ a terminate that ends the CLI and leaves the command it was running; a sign-in f
 decided from the CLI's wording; a statement that an account's config directory is private
 to that account's runs; an identity, endpoint or bill shown for a CLI account as if the core
 had checked it; an account list that hides how many runs share one account.
+
+## The gateway client runs on its caller's executor, and sends the credential to one place
+
+**The core links an HTTP client, and still starts no executor (#4).** The client is `reqwest`,
+on tokio. tokio is in the application already, since Tauri runs on it; `reqwest`, `hyper` and
+`rustls` are not, and this brings them in. The reason is that `CredentialProvider` is
+asynchronous, so a client that blocks would need a thread per request to wait for a token.
+The core starts no runtime: these futures, and the connection tasks `reqwest` starts for
+them, run on the tokio runtime of whoever polls them, which in the application is Tauri's.
+The core names tokio itself for one timer. The Claude Code backend stays on its two threads.
+No `reqwest` type is in the module's interface, so the choice can be changed inside it.
+
+Its `json` and `form` features stay off, because they bring in `serde`, which the core does
+not link (`crates/core/src/lib.rs`). Requests and events go through the JSON reader the Claude
+Code backend already has.
+
+**Rejected:** `ureq`, which has the smaller dependency tree and blocks; `hyper` used directly,
+which leaves proxies, timeouts and connection reuse to be written here.
+
+**A bearer token is sent to the endpoint the user chose, in every case the client can see.**
+
+- *Redirects are not followed.* The address in one comes from the gateway or from whatever
+  stands in front of it, and naming where a credential goes is core-owned state
+  (`architecture.md`). A gateway that redirects is reported by its status.
+- *Cleartext HTTP is refused unless the host is this machine.* The cost is that a gateway on a
+  local network has to offer TLS. To be looked at again if #6 finds that such gateways are
+  common: the exception would be one the user consents to per profile, not a default.
+- *A loopback gateway is reached without the proxy in the environment*, which would otherwise
+  be handed the whole request, the credential included.
+- *A gateway's error text has the token taken out.* Gateways quote the key they reject.
+
+**What is left open.** `invalidate()` still says nothing about which token was rejected, as the
+run-is-a-value entry records. With the `static` provider that is harmless, since it holds
+nothing to drop; the first provider that caches has to settle it (#7).
+
+**Rules out:** a retry on anything but a 401, or more than one; a reply collected before it is
+yielded; a reply that was cut off and is shown as complete.

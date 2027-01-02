@@ -209,6 +209,7 @@ pub mod consent;
 pub mod credential;
 pub mod execute;
 pub mod prompt_helper;
+pub mod transport;
 
 /// The core's version, as compiled.
 ///

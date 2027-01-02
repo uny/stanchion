@@ -346,6 +346,14 @@ a defect.
 The transport asks the credential provider for a token per request — the provider decides
 whether that means a cache hit or a refresh. On a 401 it invalidates once and retries once.
 
+The client is `crates/core/src/transport`. An endpoint is a base URL to which
+`/chat/completions` is added, so a gateway's `/v1` is part of what the user gives. The
+credential goes to that endpoint and nowhere else: redirects are not followed, and cleartext
+HTTP is refused unless the host is this machine. A reply is complete when the gateway sends
+`[DONE]` or the model has said why it stopped; one that ends before either is reported as cut
+off, not shown as an answer. The reasons are in `decisions.md`, "The gateway client runs on
+its caller's executor".
+
 ## Persistence
 
 Conversations, workspace association and settings go in SQLite in the platform application
